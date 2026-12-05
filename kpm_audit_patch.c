@@ -6,7 +6,7 @@
 #include <linux/kernel.h>
 
 KPM_NAME("AuditPatch KPM");
-KPM_VERSION("v0.0.5");
+KPM_VERSION("v0.0.6");
 KPM_LICENSE("GPL v3");
 KPM_AUTHOR("Bruno Ancona & WHKL21");
 KPM_DESCRIPTION("Replace sensitive context in audit log");
@@ -18,15 +18,23 @@ void (*audit_log_format)(struct audit_buffer *ab, const char *fmt, ...);
 void before_audit_log_format(hook_fargs3_t *args, void *udata)
 {
     const char *fmt = (const char *)args->arg1;
-    const char *percent = strchr(fmt, '%');
+    const char *percent;
+    const char *tcontext;
 
-    if (percent && percent[1] == 's' && strchr(percent + 1, '%') == NULL && strstr(fmt, "tcontext=")) {
-        const char *tcontext = (const char *)args->arg2;
+    if (likely(!fmt || !strstr(fmt, "tcontext=")))
+        return;
 
-        if (unlikely(strstr(tcontext, ":su:") || strstr(tcontext, ":magisk:") || strstr(tcontext, ":ksu:"))) {
-            static const char *kernel_str = "u:r:system_server:s0";
-            args->arg2 = (uintptr_t)kernel_str;
-        }
+    percent = strchr(fmt, '%');
+    if (!percent || percent[1] != 's' || strchr(percent + 1, '%'))
+        return;
+
+    tcontext = (const char *)args->arg2;
+    if (likely(!tcontext))
+        return;
+
+    if (unlikely(strstr(tcontext, ":su:") || strstr(tcontext, ":magisk:") || strstr(tcontext, ":ksu:"))) {
+        static const char *kernel_str = "u:r:system_server:s0";
+        args->arg2 = (uintptr_t)kernel_str;
     }
 }
 
